@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Clap Countdown</title>
+	<style>
+		/* Reset */
+		* { box-sizing: border-box; }
+		html, body { height: 100%; }
+		body {
+			margin: 0;
+			font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+			color: #e6f3ff;
+			background: #050715;
+			overflow: hidden;
+		}
+
+		/* Animated background: gradient waves + starfield */
+		.bg {
+			position: fixed;
+			inset: 0;
+			z-index: -2;
+			background: radial-gradient(1200px 800px at 10% 10%, rgba(0, 130, 255, 0.18), transparent 60%),
+				radial-gradient(1000px 700px at 90% 20%, rgba(186, 0, 255, 0.16), transparent 60%),
+				radial-gradient(1400px 900px at 50% 100%, rgba(0, 255, 224, 0.12), transparent 60%),
+				linear-gradient(180deg, #040512 0%, #06081a 60%, #030414 100%);
+		}
+		.bg-wave {
+			position: fixed;
+			inset: -50% -50% -50% -50%;
+			z-index: -1;
+			background: conic-gradient(from 0deg, rgba(0, 255, 234, 0.08), rgba(149, 0, 255, 0.05), rgba(0, 145, 255, 0.07), rgba(0, 255, 234, 0.06));
+			animation: spin 24s linear infinite;
+			filter: blur(70px) saturate(140%);
+		}
+		@keyframes spin {
+			to { transform: rotate(360deg); }
+		}
+
+		/* Starfield (lightweight, CSS only) */
+		.stars {
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			background:
+				radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.4), transparent 60%),
+				radial-gradient(1.5px 1.5px at 70% 40%, rgba(173,216,230,0.35), transparent 60%),
+				radial-gradient(1.5px 1.5px at 35% 80%, rgba(135,206,235,0.35), transparent 60%),
+				radial-gradient(1.5px 1.5px at 85% 75%, rgba(255,255,255,0.35), transparent 60%),
+				radial-gradient(1.5px 1.5px at 55% 20%, rgba(173,216,230,0.35), transparent 60%);
+			opacity: 0.7;
+			animation: drift 20s linear infinite;
+		}
+		@keyframes drift {
+			0% { transform: translateY(0); }
+			100% { transform: translateY(-40px); }
+		}
+
+		.container {
+			position: relative;
+			height: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 16px;
+			padding: 24px;
+		}
+
+		.countdown {
+			font-weight: 800;
+			font-variant-numeric: tabular-nums;
+			letter-spacing: 2px;
+			font-size: clamp(64px, 18vw, 220px);
+			line-height: 1;
+			color: #a6d9ff;
+			text-shadow:
+				0 0 12px rgba(0, 170, 255, 0.65),
+				0 0 34px rgba(0, 238, 255, 0.45),
+				0 0 64px rgba(139, 92, 246, 0.35);
+			filter: drop-shadow(0 12px 30px rgba(0, 255, 255, 0.08));
+			transition: transform 220ms ease, opacity 220ms ease, filter 220ms ease;
+			will-change: transform;
+		}
+		.countdown.pulse {
+			animation: pulse 420ms ease-out;
+		}
+		@keyframes pulse {
+			0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(0,255,255,0.0)); }
+			40% { transform: scale(1.18); filter: drop-shadow(0 8px 26px rgba(0,255,255,0.45)); }
+			100% { transform: scale(1); }
+		}
+
+		/* Digital underline accent */
+		.countdown::after {
+			content: "";
+			display: block;
+			margin: 18px auto 0;
+			width: clamp(80px, 30vw, 340px);
+			height: 3px;
+			background: linear-gradient(90deg, rgba(0, 247, 255, 0) 0%, rgba(0, 247, 255, 0.9) 50%, rgba(0, 247, 255, 0) 100%);
+			box-shadow: 0 0 16px rgba(0, 247, 255, 0.55);
+			opacity: 0.85;
+		}
+
+		.subtitle {
+			font-size: clamp(14px, 3.2vw, 20px);
+			letter-spacing: 0.6px;
+			color: #c8e7ff;
+			opacity: 0.85;
+			text-shadow:
+				0 0 10px rgba(0, 217, 255, 0.35),
+				0 0 22px rgba(160, 32, 240, 0.25);
+		}
+
+		/* Start overlay to satisfy autoplay/mic permission */
+		.start-overlay {
+			position: fixed;
+			inset: 0;
+			display: grid;
+			place-items: center;
+			background: rgba(3, 6, 20, 0.75);
+			backdrop-filter: blur(6px);
+			-webkit-backdrop-filter: blur(6px);
+			z-index: 10;
+		}
+		.start-card {
+			background: linear-gradient(180deg, rgba(12,18,40,0.9), rgba(6,10,24,0.9));
+			border: 1px solid rgba(0, 247, 255, 0.25);
+			box-shadow: 0 0 30px rgba(0, 247, 255, 0.15), inset 0 0 30px rgba(138, 43, 226, 0.08);
+			border-radius: 16px;
+			padding: 22px 24px;
+			text-align: center;
+			max-width: 520px;
+			margin: 0 20px;
+		}
+		.start-title { font-size: 22px; margin: 0 0 8px; color: #def6ff; }
+		.start-desc { font-size: 14px; margin: 0 0 16px; color: #b9dbff; opacity: 0.9; }
+		.start-btn {
+			appearance: none;
+			border: 0;
+			border-radius: 12px;
+			padding: 12px 18px;
+			font-size: 16px;
+			font-weight: 700;
+			letter-spacing: 0.6px;
+			color: #07111f;
+			background: linear-gradient(90deg, #00f7ff, #7a5cff);
+			box-shadow: 0 8px 24px rgba(0, 247, 255, 0.35), 0 0 0 1px rgba(0, 247, 255, 0.5) inset;
+			cursor: pointer;
+			transition: transform 140ms ease, box-shadow 140ms ease;
+			will-change: transform;
+		}
+		.start-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(0, 247, 255, 0.45), 0 0 0 1px rgba(0, 247, 255, 0.6) inset; }
+		.start-btn:active { transform: translateY(0); }
+
+		/* Status toasts (permission/loading/errors) */
+		.toast {
+			position: fixed;
+			bottom: 18px;
+			left: 50%;
+			transform: translateX(-50%);
+			background: rgba(10, 16, 34, 0.85);
+			border: 1px solid rgba(0, 247, 255, 0.25);
+			box-shadow: 0 10px 30px rgba(0, 247, 255, 0.12);
+			border-radius: 12px;
+			padding: 10px 14px;
+			font-size: 13px;
+			color: #cdeaff;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 240ms ease;
+		}
+		.toast.show { opacity: 1; }
+
+		/* Responsiveness tweaks */
+		@media (max-width: 420px) {
+			.subtitle { font-size: 13px; }
+			.start-title { font-size: 18px; }
+			.start-desc { font-size: 13px; }
+		}
+	</style>
+</head>
+<body>
+	<div class="bg"></div>
+	<div class="bg-wave" aria-hidden="true"></div>
+	<div class="stars" aria-hidden="true"></div>
+
+	<div class="container" style="text-align:center">
+		<div id="countdown" class="countdown" aria-live="polite">10</div>
+		<div id="subtitle" class="subtitle">Connecting to detector… or click Start to use mic</div>
+		<canvas id="bgWaves" aria-hidden="true"></canvas>
+	</div>
+
+	<!-- Finale overlay for inauguration animation before redirect -->
+	<div id="finale" class="start-overlay" style="display:none; z-index: 20; background: radial-gradient(1200px 800px at 50% 40%, rgba(0, 247, 255, 0.18), rgba(6,8,26,0.92) 70%)">
+		<div style="text-align:center">
+			<div id="finaleTitle" style="font-weight:900; font-size: clamp(32px, 8vw, 64px); letter-spacing:1.4px; color:#e8fbff; text-shadow:0 0 18px rgba(0,247,255,.65), 0 0 46px rgba(122,92,255,.45);">Tech Manthan 5.0</div>
+			<div style="margin-top:8px; color:#bfe9ff; font-size: clamp(14px, 3vw, 18px)">Igniting Innovation</div>
+			<div style="margin-top:12px; color:#a8d9ff; font-size: clamp(12px, 2.5vw, 16px); opacity:0.9">Inauguration and redirecting to the Tech Manthan website...</div>
+		</div>
+	</div>
+
+	<!-- Start overlay to request mic permission -->
+	<div id="overlay" class="start-overlay">
+		<div class="start-card">
+			<h2 class="start-title">Enable Microphone</h2>
+			<p class="start-desc">We need access to your microphone to detect clap sounds. No audio is recorded or sent anywhere.</p>
+			<button id="startBtn" class="start-btn">Start Listening</button>
+		</div>
+	</div>
+
+	<div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="conn" class="toast" style="bottom: 56px" aria-live="polite"></div>
+
+	<script>
+		(function() {
+			const countdownEl = document.getElementById('countdown');
+			const subtitleEl = document.getElementById('subtitle');
+			const overlayEl = document.getElementById('overlay');
+			const finaleEl = document.getElementById('finale');
+			const startBtn = document.getElementById('startBtn');
+			const toastEl = document.getElementById('toast');
+            const waveCanvas = null;
+            const waveCtx = null;
+            const haloCanvas = null;
+            const haloCtx = null;
+            const bgWaves = document.getElementById('bgWaves');
+            const bgCtx = bgWaves && bgWaves.getContext ? bgWaves.getContext('2d') : null;
+            const eqCanvas = null;
+            const eqCtx = null;
+
+			const REDIRECT_URL = 'http://apps.bbhegdecollege.com:5020/';
+			const SSE_CANDIDATES = [
+				'/events'
+			];
+			let count = 10;
+			let audioContext = null;
+			let analyser = null;
+			let lastClapTimeMs = 0;
+			let rafId = null;
+			let stream = null;
+
+			// Audio gating while playing number audio + 1s cooldown
+			let muteUntilMs = 0;
+			let currentAudio = null;
+			const numberAudio = {};
+			function loadAudioVariant(n) {
+				const srcs = [`/static/audio${n}.mp3`, `/static/audio${n}.mp4`];
+				const a = new Audio();
+				a.preload = 'auto';
+				let set = false;
+				for (const src of srcs) {
+					const t = document.createElement('source');
+					t.src = src;
+					if (!set) { a.src = src; set = true; }
+					a.appendChild(t);
+				}
+				return a;
+			}
+			for (let n = 1; n <= 9; n++) { numberAudio[n] = loadAudioVariant(n); }
+
+            // Visualizer state
+            let waveWidth = 0, waveHeight = 0, devicePixelRatioScale = 1;
+            function resizeWave() {
+                if (!waveCtx) return;
+                const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+                devicePixelRatioScale = dpr;
+                waveWidth = Math.floor(waveCanvas.clientWidth * dpr);
+                waveHeight = Math.floor(Math.max(140, Math.min(260, window.innerHeight * 0.28)) * dpr);
+                waveCanvas.width = waveWidth;
+                waveCanvas.height = waveHeight;
+            }
+            // Position and style the canvas through JS to avoid layout shifts
+            // Wave visual disabled per simplified design
+            // Background waves setup
+            let bwW = 0, bwH = 0, bwDpr = 1;
+            function sizeBg() {
+                if (!bgCtx) return;
+                const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+                bwDpr = dpr;
+                const wcss = Math.min(window.innerWidth * 0.94, 1400);
+                const hcss = Math.min(220, Math.max(140, window.innerHeight * 0.22));
+                Object.assign(bgWaves.style, { width: wcss + 'px', height: hcss + 'px', opacity:'0.9' });
+                bwW = Math.floor(wcss * dpr); bwH = Math.floor(hcss * dpr);
+                bgWaves.width = bwW; bgWaves.height = bwH;
+            }
+            if (bgWaves) { sizeBg(); window.addEventListener('resize', sizeBg); }
+
+            // Equalizer disabled - keeping only waves
+
+            function renderWave(dataArray) {
+                if (!waveCtx || !dataArray) return;
+                const ctx = waveCtx;
+                const w = waveWidth, h = waveHeight;
+                ctx.clearRect(0, 0, w, h);
+                // Background subtle gradient
+                const g = ctx.createLinearGradient(0, 0, 0, h);
+                g.addColorStop(0, 'rgba(0, 247, 255, 0.06)');
+                g.addColorStop(1, 'rgba(122, 92, 255, 0.06)');
+                ctx.fillStyle = g;
+                ctx.fillRect(0, 0, w, h);
+
+                // Build smoothed path from time-domain data
+                const step = Math.max(1, Math.floor(dataArray.length / Math.min(240, Math.floor(w / 4))));
+                const mid = h / 2;
+                ctx.beginPath();
+                for (let i = 0, x = 0; i < dataArray.length; i += step, x++) {
+                    const v = (dataArray[i] - 128) / 128; // -1..1
+                    const y = mid + v * (mid * 0.9);
+                    const px = (x / Math.ceil(dataArray.length / step)) * (w - 2) + 1;
+                    if (x === 0) ctx.moveTo(px, y);
+                    else ctx.lineTo(px, y);
+                }
+                // Glow stroke
+                ctx.strokeStyle = 'rgba(0, 247, 255, 0.85)';
+                ctx.lineWidth = Math.max(1.5, h * 0.01);
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.shadowColor = 'rgba(0, 247, 255, 0.55)';
+                ctx.shadowBlur = Math.max(6, h * 0.06);
+                ctx.stroke();
+
+                // Reflection for a premium look
+                ctx.save();
+                ctx.translate(0, h);
+                ctx.scale(1, -1);
+                ctx.globalAlpha = 0.18;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Halo visual disabled per simplified design
+
+			function showToast(message, timeout = 1800) {
+				toastEl.textContent = message;
+				toastEl.classList.add('show');
+				if (timeout) {
+					setTimeout(() => toastEl.classList.remove('show'), timeout);
+				}
+			}
+
+			function animatePulse() {
+				countdownEl.classList.remove('pulse');
+				// Force reflow to restart animation
+				void countdownEl.offsetWidth;
+				countdownEl.classList.add('pulse');
+				// simplified: no halo burst
+			}
+
+			function updateCountdown(newVal) {
+				count = newVal;
+				countdownEl.textContent = String(count);
+				animatePulse();
+				if (count === 0) {
+					subtitleEl.textContent = 'Launching…';
+					showFinaleAndRedirect();
+				}
+
+				// Play corresponding number audio (1..9)
+				if (count > 0 && count <= 9) {
+					try { if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } } catch(_) {}
+					const a = numberAudio[count];
+					if (a) {
+						currentAudio = a;
+						const startPlay = () => {
+							muteUntilMs = Number.POSITIVE_INFINITY; // lock while playing
+							const onEnded = () => {
+								// Strict 1s post-play mute
+								muteUntilMs = performance.now() + 1000;
+								a.removeEventListener('ended', onEnded);
+								// fallback in case 'ended' never fires
+								setTimeout(() => { muteUntilMs = performance.now(); }, Math.max(1500, (a.duration || 0) * 1000 + 1100));
+							};
+							a.addEventListener('ended', onEnded);
+							a.currentTime = 0;
+							a.play().catch(() => { muteUntilMs = performance.now(); });
+						};
+						if (a.readyState >= 2) startPlay();
+						else a.addEventListener('canplay', startPlay, { once: true });
+					}
+				}
+			}
+
+			function handleClapDetected() {
+				if (count <= 0) return;
+				const now = performance.now();
+				if (now < muteUntilMs) return; // ignore claps during gated period
+				updateCountdown(Math.max(0, count - 1));
+			}
+
+			function startAnalyzing() {
+				const bufferLength = 1024; // Small buffer for responsiveness
+				const dataArray = new Uint8Array(bufferLength);
+
+				const COOL_DOWN_MS = 420; // Prevent double-count from echo
+				const PEAK_THRESHOLD = 0.62; // 0..1 peak over baseline
+				const MIN_PEAK_SPREAD = 0.18; // ensure a sharp transient, not a slow rise
+
+				let phase = 0; // for continuous base wave
+				let tW = 0; // time for bg waves
+				function analyze() {
+					analyser.getByteTimeDomainData(dataArray);
+
+					// Compute instantaneous peak and rough spread
+					let peak = 0;
+					let minVal = 255, maxVal = 0;
+					for (let i = 0; i < bufferLength; i++) {
+						const v = dataArray[i];
+						if (v > maxVal) maxVal = v;
+						if (v < minVal) minVal = v;
+						const centered = (v - 128) / 128; // -1..1
+						const absVal = Math.abs(centered);
+						if (absVal > peak) peak = absVal;
+					}
+					const spread = (maxVal - minVal) / 255; // 0..1
+
+					const now = performance.now();
+					const cooldownPassed = (now - lastClapTimeMs) > COOL_DOWN_MS;
+					if (cooldownPassed && peak > PEAK_THRESHOLD && spread > MIN_PEAK_SPREAD) {
+						lastClapTimeMs = now;
+						handleClapDetected();
+					}
+
+					// Draw background waves
+					if (bgCtx) {
+						bgCtx.clearRect(0,0,bwW,bwH);
+						tW += 0.02;
+						const lines = 4;
+						for (let j = 0; j < lines; j++) {
+							const amp = (bwH * 0.06) * (1 + j*0.2) * (1 + peak*0.6);
+							const baseY = bwH * (0.25 + j * 0.18);
+							bgCtx.beginPath();
+							for (let x = 0; x < bwW; x += 4) {
+								const y = baseY + Math.sin((x * 0.012) + tW + j*0.9) * amp;
+								if (x === 0) bgCtx.moveTo(x, y); else bgCtx.lineTo(x, y);
+							}
+							bgCtx.strokeStyle = `rgba(0, 247, 255, ${0.35 - j*0.06})`;
+							bgCtx.lineWidth = 2 + j;
+							bgCtx.shadowColor = 'rgba(0,247,255,0.25)';
+							bgCtx.shadowBlur = 12;
+							bgCtx.stroke();
+						}
+					}
+
+
+
+					rafId = requestAnimationFrame(analyze);
+				}
+				rafId = requestAnimationFrame(analyze);
+			}
+
+			async function startListening() {
+				try {
+					showToast('Requesting microphone…');
+					stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+					audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+					const source = audioContext.createMediaStreamSource(stream);
+					const highpass = audioContext.createBiquadFilter();
+					highpass.type = 'highpass';
+					highpass.frequency.value = 800; // remove low-frequency hums
+					highpass.Q.value = 0.7;
+
+					analyser = audioContext.createAnalyser();
+					analyser.fftSize = 2048;
+					analyser.smoothingTimeConstant = 0.04; // sharper transients
+
+					source.connect(highpass);
+					highpass.connect(analyser);
+
+					showToast('Listening for claps…');
+					subtitleEl.textContent = 'Listening for claps…';
+					overlayEl.style.display = 'none';
+
+					startAnalyzing();
+				} catch (err) {
+					console.error(err);
+					showToast('Microphone permission denied or not available');
+					subtitleEl.textContent = 'Microphone unavailable. Please enable mic and reload.';
+				}
+			}
+
+			function showFinaleAndRedirect() {
+				// Hide main UI to center finale perfectly
+				document.querySelector('.container').style.opacity = '0';
+				finaleEl.style.display = 'grid';
+				
+				// Title shimmer animation
+				const t = document.getElementById('finaleTitle');
+				t.style.background = 'linear-gradient(90deg, #e8fbff 0%, #aef 40%, #fff 50%, #aef 60%, #e8fbff 100%)';
+				t.style.webkitBackgroundClip = 'text';
+				t.style.backgroundClip = 'text';
+				t.style.color = 'transparent';
+				t.style.animation = 'shine 1400ms linear infinite, pop 520ms ease-out 40ms both';
+				
+				// Create simple loading dots
+				const loadingDots = document.createElement('div');
+				Object.assign(loadingDots.style, {
+					display: 'flex',
+					justifyContent: 'center',
+					alignItems: 'center',
+					gap: '8px',
+					margin: '24px auto 0',
+					width: 'fit-content'
+				});
+				
+				for (let i = 0; i < 3; i++) {
+					const dot = document.createElement('div');
+					Object.assign(dot.style, {
+						width: '8px',
+						height: '8px',
+						borderRadius: '50%',
+						background: 'rgba(0, 247, 255, 0.8)',
+						boxShadow: '0 0 12px rgba(0, 247, 255, 0.6)',
+						animation: `loadingDot 1.2s ease-in-out infinite ${i * 0.2}s`
+					});
+					loadingDots.appendChild(dot);
+				}
+				
+				// Add loading dots to finale
+				finaleEl.querySelector('div').appendChild(loadingDots);
+				
+				// Fast redirect after 1.5 seconds with fade out
+				setTimeout(() => {
+					finaleEl.style.transition = 'opacity 400ms ease-out';
+					finaleEl.style.opacity = '0';
+					setTimeout(() => { 
+						window.location.href = REDIRECT_URL; 
+					}, 400);
+				}, 1500);
+			}
+
+			startBtn.addEventListener('click', () => {
+				if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+					showToast('getUserMedia not supported in this browser');
+					return;
+				}
+				startListening();
+			});
+
+			// Accessibility: keyboard activate
+			startBtn.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') startBtn.click(); });
+
+			// Try to connect to local Python detector via SSE first
+			function setConn(text) { const el = document.getElementById('conn'); el.textContent = text; el.classList.add('show'); }
+
+			function tryConnectSSE() {
+				let index = 0;
+				function attempt() {
+					if (index >= SSE_CANDIDATES.length) {
+						
+						subtitleEl.textContent = 'Click Start and clap to decrement';
+						return;
+					}
+					const url = SSE_CANDIDATES[index++];
+					setConn('Connecting: ' + url);
+					let connected = false;
+					try {
+						const es = new EventSource(url);
+						es.addEventListener('open', () => {
+							connected = true;
+							setConn('Connected: ' + url);
+							showToast('Connected to detector');
+							subtitleEl.textContent = 'Listening for claps from detector…';
+							overlayEl.style.display = 'none';
+						});
+						es.addEventListener('clap', () => { handleClapDetected(); });
+						es.onerror = () => {
+							if (!connected) {
+								// Try next candidate after brief delay
+								setTimeout(attempt, 600);
+							}
+						};
+					} catch (e) {
+						setTimeout(attempt, 600);
+					}
+				}
+				attempt();
+			}
+
+			// Initialize UI
+			countdownEl.textContent = String(count);
+			tryConnectSSE();
+		})();
+	</script>
+
+	<style>
+		@keyframes loadingDot { 0%, 80%, 100% { transform: scale(0.8); opacity: 0.5; } 40% { transform: scale(1.2); opacity: 1; } }
+		@keyframes shine { 0% { background-position: -150% 0; } 100% { background-position: 150% 0; } }
+		@keyframes pop { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+	</style>
+</body>
+</html>
